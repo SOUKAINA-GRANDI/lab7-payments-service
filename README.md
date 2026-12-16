@@ -1,55 +1,67 @@
-# Lab 7 - Payments Service
-
-**1. Remplace `README.md` par ce texte général :**
-
-```markdown
 # Payments Service
 
-Microservice de paiement pour les commandes. Il est construit avec FastAPI et SQLite.
-Il gere uniquement les donnees de paiement. Les montants et statuts des commandes sont lus depuis le service Orders.
+Microservice de paiement pour les commandes, développé avec FastAPI et SQLite.
+
+Il gère uniquement les données de paiement. Les montants et les statuts des commandes sont récupérés depuis le service Orders.
 
 ## Architecture
 
-- FastAPI (Python) sur le port 8085
+- FastAPI (Python) sur le port `8085`
 - SQLite (fichier `data/payments.db`)
 - Appel HTTP au service Orders (`ORDERS_URL`)
-- Evenements RabbitMQ et Kafka (publication apres commit)
+- Événements RabbitMQ et Kafka (publication après commit)
 - Conteneur Docker : `grandisoukaina/payments-service:1.0`
 
 ## Arborescence
 
-```
+```text
 lab7-payments-service/
-├── k8s/payments-service/        # manifestes Kubernetes (Lab 7)
-│   ├── deployment.yaml
-│   ├── service.yaml
-│   ├── nginx.conf
-│   ├── nginx-deployment.yaml
-│   ├── nginx-service.yaml
-│   └── tests/                   # card.json, decline.json, timeout.json
-├── msoa-backend/payments-service/  # code du service
-├── deploy/infra.yaml            # mysql, rabbitmq, kafka
-├── docs/                        # rapport et captures du Lab 7
+├── k8s/
+│   └── payments-service/
+│       ├── deployment.yaml
+│       ├── service.yaml
+│       ├── nginx.conf
+│       ├── nginx-deployment.yaml
+│       └── nginx-service.yaml
+├── msoa-backend/
+│   └── payments-service/
+├── deploy/
+│   └── infra.yaml
 └── README.md
 ```
 
 ## Endpoints
 
-| Methode | URL | Description |
+| Méthode | URL | Description |
 |---|---|---|
-| POST | `/api/payments` | Payer une commande, corps `{ "orderId": "...", "method": "CARD" }` |
-| GET | `/api/payments/order/{orderId}` | Paiement d'une commande (404 si aucun) |
+| POST | `/api/payments` | Payer une commande |
+| GET | `/api/payments/order/{orderId}` | Récupérer le paiement d'une commande |
 | GET | `/api/payments` | Liste des paiements |
-| GET | `/health` | Sante du service |
+| GET | `/health` | Vérifier l'état du service |
 
-Methodes : `CARD` (defaut), `CASH`, `TEST_DECLINE` et `TEST_TIMEOUT` pour les scenarios d'echec.
-Le montant n'est jamais envoye par le client : il est lu depuis Orders.
+### Méthodes de paiement
 
-Codes : 201 succes, 402 refuse, 404 commande inconnue, 409 commande deja payee, 422 corps invalide, 503 fournisseur ou Orders indisponible.
+- `CARD` : méthode par défaut.
+- `CASH` : paiement en espèces.
+- `TEST_DECLINE` : simuler un paiement refusé.
+- `TEST_TIMEOUT` : simuler un dépassement de délai.
+
+Le montant n'est jamais envoyé par le client. Il est récupéré directement depuis le service Orders.
+
+### Codes de réponse HTTP
+
+| Code | Description |
+|---|---|
+| `201` | Paiement réussi |
+| `402` | Paiement refusé |
+| `404` | Commande inconnue |
+| `409` | Commande déjà payée |
+| `422` | Corps de requête invalide |
+| `503` | Fournisseur de paiement ou service Orders indisponible |
 
 ## Variables d'environnement
 
-| Variable | Defaut |
+| Variable | Valeur par défaut |
 |---|---|
 | `ORDERS_URL` | `http://localhost:8084` |
 | `DATABASE_URL` | `sqlite:///./data/payments.db` |
@@ -61,54 +73,64 @@ Codes : 201 succes, 402 refuse, 404 commande inconnue, 409 commande deja payee, 
 
 ```cmd
 cd msoa-backend\payments-service
+
 python -m venv venv
+
 venv\Scripts\activate
+
 pip install -r requirements.txt
+
 python -m uvicorn app.main:app --port 8085
 ```
 
-Pour les tests manuels sans le service Orders, lancer le mock :
+### Serveur Mock Orders
+
+Pour effectuer des tests sans démarrer le véritable service Orders, lancer le serveur mock dans un autre terminal :
 
 ```cmd
 venv\Scripts\python.exe -m uvicorn fake_orders:app --host 0.0.0.0 --port 8084
 ```
 
-Swagger : http://localhost:8085/docs
+### Documentation Swagger
 
-## Deploiement Kubernetes (Lab 7)
+Une fois le service démarré, accéder à :
+
+`http://localhost:8085/docs`
+
+## Déploiement Kubernetes
+
+Exécuter les commandes suivantes depuis le répertoire racine du projet :
 
 ```cmd
 kubectl apply -f deploy\infra.yaml
+
 kubectl apply -f k8s\payments-service\deployment.yaml
+
 kubectl apply -f k8s\payments-service\service.yaml
+
 kubectl create configmap nginx-conf --from-file=k8s\payments-service\nginx.conf
+
 kubectl apply -f k8s\payments-service\nginx-deployment.yaml
+
 kubectl apply -f k8s\payments-service\nginx-service.yaml
 ```
 
-Acces NGINX : http://localhost:30085/health
-Le rapport complet (Q2g, Q3e, Q5, Q7) et les captures sont dans [docs/RAPPORT-LAB7.md](docs/RAPPORT-LAB7.md).
+### Accès au service via NGINX
+
+`http://localhost:30085/health`
 
 ## Tests
 
+Pour exécuter les tests automatisés :
+
 ```cmd
 cd msoa-backend\payments-service
+
 python -m pytest -q
 ```
 
-## Remarque sur les donnees
+## Gestion des données
 
-Chaque replica Kubernetes a son propre fichier SQLite dans un volume `emptyDir`, non partage entre replicas.
-```
+Chaque replica Kubernetes possède son propre fichier SQLite dans un volume `emptyDir`.
 
-**2. Crée `docs/RAPPORT-LAB7.md`** avec le contenu du rapport que je t'ai donné au message précédent (Q2g, Q3e, Q5a-b, Q7c-e, remarque SQLite). Ajoute les captures dans `docs\captures\`.
-
-**3. Commit et push :**
-
-```cmd
-mkdir docs\captures
-git add README.md docs
-git status
-git commit -m "docs: general README and Lab 7 report"
-git push origin main
-```
+Les données ne sont donc pas partagées entre les différents replicas.
